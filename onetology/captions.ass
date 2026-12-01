@@ -1,0 +1,30 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+WrapStyle: 0
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Sub,Pretendard SemiBold,38,&H00FFFFFF,&H00FFFFFF,&H00281A0E,&H8C000000,0,0,0,0,100,100,0.5,0,1,2.4,2,2,80,80,46,1
+Style: Speaker,Pretendard,25,&H003CC8FF,&H00FFFFFF,&H00281A0E,&H8C000000,1,0,0,0,100,100,2,0,1,2,1.5,2,80,80,96,1
+Style: Title,Pretendard Black,108,&H005AD4FF,&H00FFFFFF,&H00281A0E,&H99000000,0,0,0,0,100,100,6,0,1,5,4,8,60,60,64,1
+Style: Tag,Pretendard Black,50,&H00FFFFFF,&H00FFFFFF,&H00281A0E,&H99000000,0,0,0,0,100,100,1.5,0,1,4,3,8,60,60,180,1
+Style: Credit,Pretendard,24,&H00FFFFFF,&H00FFFFFF,&H00281A0E,&H8C000000,1,0,0,0,100,100,5,0,1,2,1.5,8,60,60,196,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.50,0:00:04.80,Speaker,,0,0,0,,선장
+Dialogue: 0,0:00:00.50,0:00:04.80,Sub,,0,0,0,,드디어, 우리가 찾던 보물이 모습을 드러냈다!
+Dialogue: 0,0:00:05.20,0:00:09.90,Speaker,,0,0,0,,두산 DEC
+Dialogue: 0,0:00:05.20,0:00:09.90,Sub,,0,0,0,,흩어진 데이터를 연결해 AI가 활용할 수 있는 세계를 만들어 주세요!
+Dialogue: 0,0:00:10.80,0:00:16.60,Sub,,0,0,0,,데이터는 많았지만, 서로 어떻게 연결되는지 알기 어려웠다.
+Dialogue: 0,0:00:18.30,0:00:23.30,Speaker,,0,0,0,,선장
+Dialogue: 0,0:00:18.30,0:00:23.30,Sub,,0,0,0,,우리의 목적지는 온톨로지! 데이터를 연결할 지도를 만들자!
+Dialogue: 0,0:00:19.00,0:00:24.80,Tag,,0,0,0,,{\fad(400,400)}ONE-TOLOGY: 데이터의 바다로 출항!
+Dialogue: 0,0:00:26.50,0:00:31.50,Sub,,0,0,0,,현장의 지식과 데이터를 연결해 품질관리 파일럿에 적용했다.
+Dialogue: 0,0:00:36.20,0:00:41.50,Sub,,0,0,0,,흩어져 있던 정보가 하나로 이어지니, 문제를 보는 눈도 달라졌다!
+Dialogue: 0,0:00:44.50,0:00:49.50,Sub,,0,0,0,,이제 하나의 파일럿을 넘어, 두산 전체로 항해를 이어간다.
+Dialogue: 0,0:00:52.80,0:00:59.80,Title,,0,0,0,,{\fad(600,300)\fscx130\fscy130\t(0,600,\fscx100\fscy100)}ONE-TOLOGY
+Dialogue: 0,0:00:53.40,0:00:59.80,Sub,,0,0,0,,{\fad(500,300)}데이터가 연결되는 순간, 새로운 항해가 시작된다!
+Dialogue: 0,0:00:55.50,0:00:59.80,Credit,,0,0,0,,{\fad(500,300)}두산 DEC  ×  KEARNEY

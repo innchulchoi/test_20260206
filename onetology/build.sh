@@ -13,7 +13,7 @@ FREEZE=2                              # last scene: play 6s of motion, then hold
 for i in $(seq 1 8); do
   d=${DUR[$((i-1))]}; play=$d
   [ "$i" = 8 ] && play=$((d-FREEZE))
-  ffmpeg -y -loglevel error -i $A/c$i.mp4 -t $play \
+  ffmpeg -y -loglevel error -t $play -i $A/c$i.mp4 \
     -vf "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,fps=24,tpad=stop_mode=clone:stop_duration=$d,trim=duration=$d,setsar=1" \
     -an -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p build/n$i.mp4
 done

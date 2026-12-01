@@ -30,7 +30,7 @@ ffmpeg -y -loglevel error "${inputs[@]}" -filter_complex "$filt" -map "[a]" -t 6
 
 # 3) burn Korean captions + mux
 ffmpeg -y -loglevel error -i build/video.mp4 -i build/audio.m4a \
-  -vf "ass=captions.ass,fade=t=in:st=0:d=0.4,fade=t=out:st=59.3:d=0.7" \
+  -vf "ass=captions.ass:fontsdir=fonts,fade=t=in:st=0:d=0.4,fade=t=out:st=59.3:d=0.7" \
   -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest \
   ONE-TOLOGY_60s.mp4
 echo "done: $(pwd)/ONE-TOLOGY_60s.mp4"

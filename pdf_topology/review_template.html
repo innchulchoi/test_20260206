@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>From/To 검토 · __TITLE__</title>
+<style>
+  :root { --bg:#f6f7f9; --panel:#fff; --line:#e3e6ea; --ink:#1d2430; --muted:#6b7380; --accent:#2f6fed; --err:#d93025; --warn:#e8a200; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:13px/1.4 -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; color:var(--ink); background:var(--bg); height:100vh; display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:16px; padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:15px; margin:0; }
+  header .stats { color:var(--muted); }
+  header .spacer { flex:1; }
+  button { font:inherit; padding:5px 10px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  main { flex:1; display:flex; min-height:0; }
+  #view { flex:1; position:relative; overflow:hidden; background:#e9ecf0; cursor:grab; }
+  #view.drag { cursor:grabbing; }
+  #stage { position:absolute; transform-origin:0 0; }
+  #stage img, #stage svg { position:absolute; left:0; top:0; }
+  svg .edge { stroke-linecap:round; fill:none; cursor:pointer; opacity:.85; }
+  svg .edge.dim { opacity:.15; }
+  svg .edge.sel { stroke:#ffcc00 !important; opacity:1; }
+  svg .hit { stroke:transparent; stroke-width:8; fill:none; cursor:pointer; }
+  svg .flag circle { stroke:#fff; stroke-width:.8; }
+  svg .flag text { fill:#fff; font:bold 7px sans-serif; text-anchor:middle; dominant-baseline:central; pointer-events:none; }
+  svg .flag { cursor:pointer; }
+  .legend { position:absolute; left:10px; bottom:10px; background:rgba(255,255,255,.92); border:1px solid var(--line); border-radius:6px; padding:6px 10px; color:var(--muted); font-size:12px; }
+  aside { width:560px; background:var(--panel); border-left:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  .tools { display:flex; gap:8px; padding:10px; border-bottom:1px solid var(--line); align-items:center; }
+  .tools input[type=search] { flex:1; padding:5px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; }
+  .detail { padding:10px 12px; border-bottom:1px solid var(--line); min-height:64px; color:var(--muted); }
+  .detail b { color:var(--ink); }
+  .detail .f { margin-top:4px; }
+  .detail .f.error { color:var(--err); } .detail .f.warn { color:#9a6b00; }
+  .tablewrap { flex:1; overflow:auto; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { text-align:left; padding:5px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { position:sticky; top:0; background:#fafbfc; font-weight:600; z-index:1; }
+  tr { cursor:pointer; }
+  tr.sel td { background:#fff7d6; }
+  td.tag { font-family:ui-monospace, Menlo, Consolas, monospace; font-size:12px; white-space:nowrap; }
+  td [contenteditable] { outline:none; border-radius:3px; padding:1px 3px; display:block; min-width:60px; }
+  td [contenteditable]:focus { background:#eef3ff; box-shadow:0 0 0 1px var(--accent); }
+  .edited { background:#e9f7ec; }
+  .conf { font-variant-numeric:tabular-nums; }
+  .badge { display:inline-block; padding:0 6px; border-radius:9px; font-size:11px; color:#fff; }
+  .badge.error { background:var(--err); } .badge.warn { background:var(--warn); } .badge.ok { background:#3a9d5d; } .badge.info { background:#8a93a0; }
+  .swatch { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>라인 From/To 검토</h1>
+  <span class="stats" id="stats"></span>
+  <span class="spacer"></span>
+  <button id="fit">화면 맞춤</button>
+  <button id="exportCsv">CSV 내보내기</button>
+  <button id="exportJson">JSON 내보내기</button>
+</header>
+<main>
+  <div id="view">
+    <div id="stage"><img id="bg" src="__IMG__" alt="도면"><svg id="ov"></svg></div>
+    <div class="legend">휠: 확대/축소 · 드래그: 이동 · 배관 클릭: 라인 선택 · <b>Shift+클릭</b>: 선택한 라인에 구간 붙이기/떼기</div>
+  </div>
+  <aside>
+    <div class="tools">
+      <input type="search" id="q" placeholder="태그·장비 검색">
+      <label><input type="checkbox" id="onlyReview"> 검토 필요만</label>
+    </div>
+    <div class="detail" id="detail">라인을 고르면 근거와 경고가 여기에 나옵니다. From/To 칸은 클릭해서 직접 고칠 수 있습니다.</div>
+    <div class="tablewrap"><table>
+      <thead><tr><th></th><th>라인 태그</th><th>From</th><th>To</th><th>신뢰도</th><th>확인</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+  </aside>
+</main>
+<script>
+const DATA = __DATA__;
+const KEY = "pdf-topology-review:" + "__TITLE__";
+const W = DATA.page.width, H = DATA.page.height;
+const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+
+// 라인 상태 (사람 수정 반영)
+const lines = DATA.lines.map(l => {
+  const s = saved[l.tag] || {};
+  return { ...l, tagEdit: s.tagEdit ?? l.tag, fromEdit: s.fromEdit ?? l.from.join(" | "),
+           toEdit: s.toEdit ?? l.to.join(" | "), checked: !!s.checked };
+});
+const byTag = Object.fromEntries(lines.map(l => [l.tag, l]));
+const edgeLine = {};  // edge id → line tag (사람이 바꿀 수 있음)
+DATA.edges.forEach(e => edgeLine[e.id] = (saved.__edges || {})[e.id] ?? e.tag);
+const needsReview = l => l.confidence < 0.9;
+
+function persist() {
+  const o = { __edges: {} };
+  lines.forEach(l => o[l.tag] = { tagEdit: l.tagEdit, fromEdit: l.fromEdit, toEdit: l.toEdit, checked: l.checked });
+  DATA.edges.forEach(e => { if (edgeLine[e.id] !== e.tag) o.__edges[e.id] = edgeLine[e.id]; });
+  localStorage.setItem(KEY, JSON.stringify(o));
+}
+
+// 색: 태그 문자열 해시
+function color(tag) {
+  if (tag.startsWith("UNTAGGED")) return "#d93025";
+  let h = 0; for (const c of tag) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return `hsl(${h % 360} 70% 42%)`;
+}
+
+// ── 도면 + 오버레이 ──
+const NS = "http://www.w3.org/2000/svg";
+const ov = document.getElementById("ov"), bg = document.getElementById("bg"), stage = document.getElementById("stage"), view = document.getElementById("view");
+ov.setAttribute("viewBox", `0 0 ${W} ${H}`); ov.setAttribute("width", W); ov.setAttribute("height", H);
+bg.style.width = W + "px"; bg.style.height = H + "px";
+const el = (n, a = {}, p = ov) => { const x = document.createElementNS(NS, n); for (const k in a) x.setAttribute(k, a[k]); p.appendChild(x); return x; };
+
+const edgeEls = {};
+DATA.edges.forEach(e => {
+  const [ax, ay] = DATA.nodes[e.a], [bx, by] = DATA.nodes[e.b];
+  const vis = el("line", { x1: ax, y1: ay, x2: bx, y2: by, class: "edge", "stroke-width": Math.max(2.2, e.width + 1.4) });
+  const hit = el("line", { x1: ax, y1: ay, x2: bx, y2: by, class: "hit" });
+  hit.addEventListener("click", ev => onEdgeClick(e.id, ev));
+  edgeEls[e.id] = vis;
+});
+const flagG = el("g");
+DATA.flags.forEach(f => {
+  if (f.level === "info") return;
+  const g = el("g", { class: "flag", transform: `translate(${f.x},${f.y})` }, flagG);
+  el("circle", { r: 5.5, fill: f.level === "error" ? "#d93025" : "#e8a200" }, g);
+  el("text", {}, g).textContent = "!";
+  g.addEventListener("click", ev => { ev.stopPropagation(); if (f.tag && byTag[f.tag]) select(f.tag, true); });
+});
+
+function paintEdges() {
+  for (const id in edgeEls) {
+    const t = edgeLine[id];
+    edgeEls[id].setAttribute("stroke", color(t));
+    edgeEls[id].classList.toggle("sel", selected && t === selected);
+    edgeEls[id].classList.toggle("dim", !!selected && t !== selected);
+  }
+}
+
+// ── 확대/이동 ──
+let sc = 1, tx = 0, ty = 0;
+const apply = () => stage.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`;
+function fit() { const r = view.getBoundingClientRect(); sc = Math.min(r.width / W, r.height / H) * 0.97; tx = (r.width - W * sc) / 2; ty = (r.height - H * sc) / 2; apply(); }
+view.addEventListener("wheel", ev => {
+  ev.preventDefault(); const r = view.getBoundingClientRect(); const mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  const k = Math.exp(-ev.deltaY * 0.0015); const ns = Math.min(12, Math.max(0.2, sc * k));
+  tx = mx - (mx - tx) * ns / sc; ty = my - (my - ty) * ns / sc; sc = ns; apply();
+}, { passive: false });
+let drag = null;
+view.addEventListener("mousedown", ev => { drag = { x: ev.clientX, y: ev.clientY, tx, ty, moved: false }; view.classList.add("drag"); });
+window.addEventListener("mousemove", ev => { if (!drag) return; const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true; tx = drag.tx + dx; ty = drag.ty + dy; apply(); });
+window.addEventListener("mouseup", () => { view.classList.remove("drag"); setTimeout(() => drag = null, 0); });
+view.addEventListener("click", ev => { if (drag && drag.moved) return; if (ev.target === bg || ev.target === ov) select(null); });
+function focusLine(tag) {
+  const pts = DATA.edges.filter(e => edgeLine[e.id] === tag).flatMap(e => [DATA.nodes[e.a], DATA.nodes[e.b]]);
+  if (!pts.length) return;
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const r = view.getBoundingClientRect();
+  sc = Math.max(sc, 2.2); tx = r.width / 2 - cx * sc; ty = r.height / 2 - cy * sc; apply();
+}
+
+// ── 선택 / 라우팅 수정 ──
+let selected = null;
+function onEdgeClick(id, ev) {
+  if (drag && drag.moved) return;
+  ev.stopPropagation();
+  if (ev.shiftKey && selected) {  // 구간을 선택 라인에 붙이거나, 이미 붙어 있으면 원래 라인으로 돌린다
+    const orig = DATA.edges[id].tag;
+    edgeLine[id] = edgeLine[id] === selected ? (orig === selected ? "UNASSIGNED" : orig) : selected;
+    const l = byTag[selected]; if (l) l.routingEdited = true;
+    persist(); paintEdges(); renderRows(); return;
+  }
+  select(edgeLine[id], false);
+}
+function select(tag, zoom) {
+  selected = tag; paintEdges(); renderDetail();
+  document.querySelectorAll("#rows tr").forEach(r => r.classList.toggle("sel", r.dataset.tag === tag));
+  if (tag && zoom) focusLine(tag);
+  const row = document.querySelector(`tr[data-tag="${CSS.escape(tag || "")}"]`);
+  if (row) row.scrollIntoView({ block: "nearest" });
+}
+function renderDetail() {
+  const d = document.getElementById("detail");
+  const l = selected && byTag[selected];
+  if (!l) { d.innerHTML = "라인을 고르면 근거와 경고가 여기에 나옵니다. From/To 칸은 클릭해서 직접 고칠 수 있습니다."; return; }
+  const fl = DATA.flags.filter(f => f.tag === l.tag);
+  const nEdges = DATA.edges.filter(e => edgeLine[e.id] === l.tag).length;
+  d.innerHTML = `<b>${esc(l.tag)}</b> · 구간 ${nEdges}개${l.routingEdited ? " (라우팅 수정됨)" : ""}<br>
+    자동 추출: ${esc(l.from.join(", "))} → ${esc(l.to.join(", "))}` +
+    (fl.length ? fl.map(f => `<div class="f ${f.level}">● ${esc(f.message)}</div>`).join("") : `<div class="f">경고 없음</div>`);
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// ── 표 ──
+const q = document.getElementById("q"), onlyReview = document.getElementById("onlyReview");
+q.oninput = renderRows; onlyReview.onchange = renderRows;
+function renderRows() {
+  const term = q.value.trim().toLowerCase();
+  const rows = lines.filter(l => (!onlyReview.checked || (needsReview(l) && !l.checked)) &&
+    (!term || [l.tagEdit, l.fromEdit, l.toEdit].join(" ").toLowerCase().includes(term)))
+    .sort((a, b) => (needsReview(b) - needsReview(a)) || a.tag.localeCompare(b.tag));
+  const tb = document.getElementById("rows"); tb.innerHTML = "";
+  for (const l of rows) {
+    const tr = document.createElement("tr"); tr.dataset.tag = l.tag; if (l.tag === selected) tr.classList.add("sel");
+    const lvl = l.flags.length ? (DATA.flags.some(f => f.tag === l.tag && f.level === "error") ? "error" : DATA.flags.some(f => f.tag === l.tag && f.level === "warn") ? "warn" : "info") : "ok";
+    tr.innerHTML = `<td><span class="badge ${lvl}">${{ error: "오류", warn: "주의", info: "참고", ok: "OK" }[lvl]}</span></td>
+      <td class="tag"><span class="swatch" style="background:${color(l.tag)}"></span><span data-k="tagEdit" ${l.tag.startsWith("UNTAGGED") ? "contenteditable" : ""}>${esc(l.tagEdit)}</span></td>
+      <td><span data-k="fromEdit" contenteditable>${esc(l.fromEdit)}</span></td>
+      <td><span data-k="toEdit" contenteditable>${esc(l.toEdit)}</span></td>
+      <td class="conf">${Math.round(l.confidence * 100)}%</td>
+      <td><input type="checkbox" ${l.checked ? "checked" : ""} title="엔지니어 확인 완료"></td>`;
+    tr.querySelectorAll("[data-k]").forEach(c => {
+      const k = c.dataset.k, orig = { tagEdit: l.tag, fromEdit: l.from.join(" | "), toEdit: l.to.join(" | ") }[k];
+      if (l[k] !== orig) c.classList.add("edited");
+      c.addEventListener("click", ev => { ev.stopPropagation(); if (selected !== l.tag) select(l.tag, true); });
+      c.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); c.blur(); } });
+      c.addEventListener("blur", () => { l[k] = c.textContent.trim(); c.classList.toggle("edited", l[k] !== orig); persist(); stats(); });
+    });
+    const cb = tr.querySelector("input"); cb.onclick = ev => ev.stopPropagation();
+    cb.onchange = () => { l.checked = cb.checked; persist(); stats(); };
+    tr.onclick = () => select(l.tag, true);
+    tb.appendChild(tr);
+  }
+  stats();
+}
+function stats() {
+  const rv = lines.filter(needsReview), done = rv.filter(l => l.checked).length;
+  const edited = lines.filter(l => l.fromEdit !== l.from.join(" | ") || l.toEdit !== l.to.join(" | ") || l.tagEdit !== l.tag).length;
+  document.getElementById("stats").textContent = `라인 ${lines.length}개 · 검토 필요 ${rv.length}개 (확인 ${done}) · 사람 수정 ${edited}개`;
+}
+
+// ── 내보내기 ──
+function download(name, text, type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); }
+function result() {
+  return lines.map(l => ({ line_tag: l.tagEdit, from: l.fromEdit, to: l.toEdit, auto_confidence: l.confidence,
+    reviewed: l.checked, edited: l.fromEdit !== l.from.join(" | ") || l.toEdit !== l.to.join(" | ") || l.tagEdit !== l.tag,
+    edges: DATA.edges.filter(e => edgeLine[e.id] === l.tag).map(e => e.id) }));
+}
+document.getElementById("exportCsv").onclick = () => {
+  const q = v => `"${String(v).replace(/"/g, '""')}"`;
+  const rows = [["line_tag", "from", "to", "auto_confidence", "reviewed", "edited"]].concat(result().map(r => [r.line_tag, r.from, r.to, r.auto_confidence, r.reviewed, r.edited]));
+  download("lines_reviewed.csv", "﻿" + rows.map(r => r.map(q).join(",")).join("\n"), "text/csv");
+};
+document.getElementById("exportJson").onclick = () => download("lines_reviewed.json", JSON.stringify(result(), null, 1), "application/json");
+document.getElementById("fit").onclick = fit;
+
+bg.onload = fit; if (bg.complete) fit();
+window.addEventListener("resize", fit);
+paintEdges(); renderRows();
+</script>
+</body>
+</html>

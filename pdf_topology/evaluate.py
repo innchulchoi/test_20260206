@@ -19,7 +19,8 @@ def evaluate(pdf, gt_path, cfg=None, verbose=True, mode="pipe"):
     ok, misses = 0, []
     for tag, g in gt.items():
         l = by_tag.get(tag)
-        good = bool(l) and l["from"] == [g["from"]] and sorted(l["to"]) == sorted(g["to"])
+        want_from = g["from"] if isinstance(g["from"], list) else [g["from"]]
+        good = bool(l) and sorted(l["from"]) == sorted(want_from) and sorted(l["to"]) == sorted(g["to"])
         ok += good
         if not good:
             misses.append((tag, g, l))

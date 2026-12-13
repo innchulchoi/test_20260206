@@ -451,6 +451,16 @@ class Topology:
         self._propagate()
         self._flow_distance()
         self._build_lines()
+        r = self.page.rect
+        if not self.edges:
+            self.flags.append(Flag("error", "NO_PIPES",
+                                   f"배관으로 볼 선이 없음 (굵기 {self.cfg['pipe_min_width']}pt 이상 선 0개). "
+                                   "선 굵기 기준을 낮추거나, 단선결선도라면 --mode sld 를 쓰세요",
+                                   r.width / 2, r.height / 2))
+        if not self.tags:
+            self.flags.append(Flag("error", "NO_LINES", "라인 태그 형식(TAG_RE)에 맞는 글자가 없음. "
+                                   "사내 라인 번호 체계에 맞게 TAG_RE 를 고치세요",
+                                   r.width / 2, r.height / 2))
         return self
 
     def to_dict(self):

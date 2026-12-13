@@ -3,6 +3,7 @@
 사용법:
   python extract.py 도면.pdf -o out/            # lines.json, lines.csv, review.html
   python extract.py 도면.pdf --baseline          # 개선 규칙을 끈 단순 버전으로 실행
+  python extract.py 단선결선도.pdf --mode sld    # 전기 단선결선도: 베이(K1…)별 모선 → 끝 이름표
 """
 import argparse
 import base64
@@ -10,6 +11,7 @@ import csv
 import json
 from pathlib import Path
 
+from sld import SldTopology
 from topology import Topology
 
 BASELINE = dict(rule_crossing_is_not_junction=False,
@@ -44,14 +46,22 @@ def main():
     ap.add_argument("pdf")
     ap.add_argument("-o", "--out", default="out")
     ap.add_argument("--page", type=int, default=0)
-    ap.add_argument("--baseline", action="store_true", help="개선 규칙을 끈 단순 버전")
+    ap.add_argument("--baseline", action="store_true", help="개선 규칙을 끈 단순 버전 (배관 모드)")
+    ap.add_argument("--mode", choices=["pipe", "sld"], default="pipe",
+                    help="pipe: 배관 계통도(기본), sld: 전기 단선결선도")
     a = ap.parse_args()
-    cfg = BASELINE if a.baseline else {}
-    topo = Topology(a.pdf, a.page, **cfg).run()
+    if a.mode == "sld":
+        topo = SldTopology(a.pdf, a.page).run()
+    else:
+        cfg = BASELINE if a.baseline else {}
+        topo = Topology(a.pdf, a.page, **cfg).run()
     data = write_outputs(topo, Path(a.out), Path(a.pdf).name)
     n = len(data["lines"])
     review = sum(1 for l in data["lines"] if l["confidence"] < 0.9)
     print(f"라인 {n}개 추출, 검토 필요 {review}개, 플래그 {len(data['flags'])}개 → {a.out}/")
+    for f in data["flags"]:
+        if f["code"] in ("NO_LINES", "NO_PIPES", "NO_BUSBAR"):
+            print(f"  ! {f['message']}")
 
 
 if __name__ == "__main__":

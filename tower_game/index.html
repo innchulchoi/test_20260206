@@ -104,7 +104,7 @@ function buildTower(rows,hard){
   }
   const y=-GAP*(rows+1);
   ps.push({x:W/2,y,w:W,type:'goal',row:rows+1,main:true,z:3});
-  return {ps,items,goal:y,zoneH:GAP*rows/4};
+  return {ps,items,goal:y,edge:[400,...[1,2,3].map(z=>-GAP*(Math.ceil(z*rows/4)+1)+56),y]};
 }
 function newPlayer(i,x){return {i,x,y:0,vx:0,vy:0,on:null,face:i?-1:1,coy:0,buf:0,pj:false,pa:false,jumping:false,
   air:0,dj:0,sh:false,frozen:0,stun:0,cd:0,sq:0,dead:false,done:false,best:0}}
@@ -434,9 +434,9 @@ function cloud(x,y,k,a=1){
 // 구역별 색: 벽, 벽돌 줄눈, 기둥, 창문
 const WALL=[['#8fbf7a','#7fae6b','#8a5a34','#5f8f58'],['#d8b98c','#c9a877','#a5713f','#7b5a3c'],['#a9d6ec','#97c8e2','#5f9cc4','#5b8fb8'],['#c9d9ff','#b9ccfa','#f4f1ff','#8fa8ea']];
 function drawTower(top,bot){
-  const zh=S.zoneH, roof=S.goal;
+  const E=S.edge;                      // 구역이 바뀌는 높이
   for(let z=0;z<4;z++){
-    const y1=z===0?400:-zh*z+50, y0=z===3?roof:-zh*(z+1)+50;
+    const y1=E[z], y0=E[z+1];
     const a=Math.max(y0,top),b=Math.min(y1,bot);
     if(a>=b)continue;
     const [wall,line,col,win]=WALL[z];
@@ -462,7 +462,7 @@ function drawTower(top,bot){
     cx.restore();
   }
   for(let z=1;z<4;z++){                                       // 구역 경계 띠
-    const y=-zh*z+42;if(y<top-40||y>bot+40)continue;
+    const y=E[z]-10;if(y<top-40||y>bot+40)continue;
     cx.fillStyle=WALL[z][2];cx.fillRect(-46,y,W+92,20);cx.fillStyle='#0002';cx.fillRect(-46,y+14,W+92,6);
     cx.fillStyle=z===3?'#5b6fb8':'#fff';cx.font='900 15px sans-serif';cx.textAlign='center';cx.fillText(ZONES[z].n,W/2,y+15);
   }

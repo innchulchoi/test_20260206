@@ -27,6 +27,10 @@ main{min-height:100%;display:flex;flex-direction:column;align-items:center;gap:1
 .tk i::before{content:"";display:block;height:100%;width:calc(var(--t)*100%);background:#2f9e5b}
 .tk.late{border-color:var(--tom)}.tk.late i::before{background:var(--tom)}
 #kitchen{aspect-ratio:13/7;display:block;border:6px solid var(--ink);border-radius:18px;background:#8fd0c5}
+#guide{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(100%,1240px)}
+#guide[hidden]{display:none}#guide p{margin:0;min-height:54px;display:grid;place-items:center;text-align:center;line-height:1.25;border-radius:14px;padding:6px 12px;background:var(--c);color:#fff}#guide p.wait{background:#ffe28a;color:var(--ink)}
+main.g .hud,main.g #kitchen,main.g #tickets{width:min(100%,1240px,max(320px,calc((100dvh - 304px)*13/7)))}
+@media(pointer:coarse){main.g .hud,main.g #kitchen,main.g #tickets{width:min(100%,max(320px,calc((100dvh - 414px)*13/7)))}}
 #msg{min-height:26px;margin:0;text-align:center}
 #pads{display:none;width:100%;max-width:900px;justify-content:space-between;gap:8px;margin-top:auto}
 @media(pointer:coarse){#pads{display:flex}.hud,#kitchen,#tickets{width:min(100%,max(320px,calc((100dvh - 350px)*13/7)))}}
@@ -43,8 +47,8 @@ main{min-height:100%;display:flex;flex-direction:column;align-items:center;gap:1
 .keys{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;color:var(--ink)}
 .keys div{background:#fff;border-radius:14px;padding:10px 14px;border:3px solid var(--ink);line-height:1.35}.keys span{color:var(--c)}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}.row button{color:var(--ink)}.row button[aria-pressed=true],.row .go{color:#fff}
-#over .in,#pause .in{grid-template-columns:minmax(0,1fr);max-width:560px;text-align:center}
-#over .row,#pause .row{justify-content:center}#over p,#pause p{margin-inline:auto}
+#over .in,#pause .in,#done .in{grid-template-columns:minmax(0,1fr);max-width:560px;text-align:center}
+#over .row,#pause .row,#done .row{justify-content:center}#over p,#pause p,#done p{margin-inline:auto}
 #stars{display:block;width:260px;margin:0 auto 10px;fill:#a92717}#stars .on{fill:var(--sun)}
 @media(max-width:680px){.in{grid-template-columns:minmax(0,1fr)}.in canvas{aspect-ratio:2}.tk{padding:4px 5px 6px;column-gap:4px;grid-template-columns:30px minmax(0,1fr)}.tk>img{width:30px}.tk p{font-size:13px}.tk div img{width:19px}#tickets{gap:5px}.hud{gap:6px 10px;font-size:14px}.hud b{font-size:20px}.hud button{padding:6px 9px}}
 </style>
@@ -54,6 +58,7 @@ main{min-height:100%;display:flex;flex-direction:column;align-items:center;gap:1
   <div class="hud"><span>남은 시간 <b id="time">3:00</b></span><span>점수 <b id="score">0</b></span><button id="mute" aria-pressed="false">소리 끄기</button><button id="stop">일시정지</button></div>
   <div id="tickets" aria-label="들어온 주문"></div>
   <canvas id="kitchen" role="img" aria-label="가운데 조리대로 나뉜 주방과 두 요리사"></canvas>
+  <div id="guide"><p></p><p></p></div>
   <p id="msg" role="status"></p>
   <div id="pads"></div>
 </main>
@@ -65,11 +70,12 @@ main{min-height:100%;display:flex;flex-direction:column;align-items:center;gap:1
     <div class="keys" id="keys"></div>
     <div class="row" id="levels" role="group" aria-label="난이도"></div>
     <p id="lvnote"></p>
-    <div class="row"><button class="go" id="play">요리 시작</button><button id="swap">자리 바꾸기</button></div>
+    <div class="row"><button class="go" id="play">요리 시작</button><button id="learn">튜토리얼</button><button id="swap">자리 바꾸기</button></div>
   </div>
   <canvas id="art" role="img" aria-label="냄비를 사이에 둔 두 요리사"></canvas>
 </div></section>
 <section class="screen" id="pause" hidden><div class="in"><div><h2>잠깐 쉬는 중</h2><p>냄비도 시간도 멈춰 있어요.</p><div class="row"><button class="go" id="resume">계속하기</button><button id="quit">처음으로</button></div></div></div></section>
+<section class="screen" id="done" hidden><div class="in"><div><h2>이제 준비됐어요</h2><p>샐러드와 스튜를 함께 완성했어요. 순한맛에서는 화살표가 계속 도와줘요.</p><div class="row"><button class="go" id="easy">순한맛 시작</button><button id="doneHome">처음으로</button></div></div></div></section>
 <section class="screen" id="over" hidden><div class="in"><div>
   <svg id="stars" viewBox="0 0 156 52" aria-hidden="true"></svg>
   <h2 id="result"></h2><p id="detail"></p><div class="row"><button class="go" id="again">한 판 더</button><button id="home">처음으로</button></div></div></div></section>
@@ -78,11 +84,12 @@ main{min-height:100%;display:flex;flex-direction:column;align-items:center;gap:1
 {
 const $=id=>document.getElementById(id);
 /* ---------- 설정: 난이도, 메뉴, 주방 배치는 여기서 바꾼다 ---------- */
-const ROUND=180, CHOP=1.1, COOK=8, STARS=[60,130,200];
+const ROUND=180, CHOP=1.3, COOK=6;
+/* patience 손님이 기다리는 초, every 주문 간격, max 동시 주문 수, burn 다 끓은 뒤 타기까지, lose 놓쳤을 때 감점, guide 도움 화살표 */
 const LEVELS=[
-  {n:'순한맛',patience:95,every:18,burn:Infinity,d:'손님이 느긋하고 냄비가 타지 않아요.'},
-  {n:'보통맛',patience:70,every:14,burn:14,d:'다 끓은 냄비를 오래 두면 타요.'},
-  {n:'매운맛',patience:50,every:10.5,burn:8,d:'주문이 몰려오고 냄비가 금방 타요.'}];
+  {n:'순한맛',patience:150,every:26,max:2,burn:Infinity,lose:0,stars:[30,70,120],guide:true,d:'다음에 할 일을 화살표로 알려 줘요. 냄비가 타지 않고, 손님을 놓쳐도 점수를 잃지 않아요.'},
+  {n:'보통맛',patience:100,every:20,max:3,burn:25,lose:5,stars:[50,110,170],d:'화살표가 없어요. 다 끓은 냄비를 아주 오래 두면 타요.'},
+  {n:'매운맛',patience:70,every:14,max:4,burn:14,lose:10,stars:[60,130,200],d:'주문이 몰려오고 냄비가 금방 타요.'}];
 const ING={T:'토마토',O:'양파',M:'버섯',L:'상추'};
 const DISH={
   tomato:{n:'토마토 수프',need:'OTT',soup:1,c:'#e8482f'},
@@ -98,8 +105,8 @@ const sortKey=a=>[...a].sort().join('');
 const fits=(items,need)=>{const r=[...need];return items.every(k=>{const i=r.indexOf(k);if(i<0)return false;r.splice(i,1);return true})};
 const save=(k,v)=>{try{localStorage.setItem(k,v)}catch{}}, load=k=>{try{return localStorage.getItem(k)}catch{return null}};
 
-let level=Math.min(2,Math.max(0,+(load('cook-level')??1)||0)), swap=load('cook-swap')==='1', muted=load('cook-mute')==='1';
-let state='start', cells, chefs, orders, left, score, served, missed, nextOrder, pops, msgT=0;
+let level=Math.min(2,Math.max(0,+(load('cook-lv2')??0)||0)), swap=load('cook-swap')==='1', muted=load('cook-mute')==='1';
+let state='start', cells, chefs, orders, left, score, served, missed, nextOrder, pops, msgT=0, tut=0, hints=[null,null];
 const down=new Set(), tapped=new Set(), touch=[{x:0,y:0,a:0},{x:0,y:0,a:0}];
 
 /* ---------- 소리 ---------- */
@@ -139,7 +146,7 @@ function press(c){
     if(i<0)return no('지금은 주문에 없는 요리예요.');
     const pts=20+Math.ceil(10*orders[i].t/orders[i].max);
     score+=pts;served++;orders.splice(i,1);c.item=null;pop(g.x,g.y+.5,'+'+pts,'#fff');tickets();say(DISH[h.dish].n+' 나갔어요!');snd.cash();
-    if(!orders.length)nextOrder=Math.min(nextOrder,1.5);return;
+    if(!orders.length)nextOrder=Math.min(nextOrder,2);return;
   }
   if(cell.t==='P'){
     const p=cell.pot,done=p.in.length===3&&p.time>=COOK;
@@ -156,7 +163,7 @@ function press(c){
   }
   const on=cell.item;
   if(!on){if(h){cell.item=h;cell.chop=0;c.item=null;snd.put()}return}
-  if(!h){if(cell.t==='B'&&on.type==='ing'&&!on.cut)return;c.item=on;cell.item=null;return snd.pick()}
+  if(!h){if(cell.t==='B'&&on.type==='ing'&&!on.cut)return say('썰고 있어요. 잠깐만 기다리세요.');c.item=on;cell.item=null;return snd.pick()}
   if(h.type==='plate'&&on.type==='ing'&&plateAdd(h,on)){cell.item=null;return snd.put()}
   if(on.type==='plate'&&h.type==='ing'&&plateAdd(on,h)){c.item=null;return snd.put()}
   no('여기에는 놓을 수 없어요.');
@@ -168,34 +175,105 @@ function update(dt){
   chefs.forEach((c,i)=>{
     const k=KEYS[c.who],t=touch[i];
     let dx=down.has(k.right)-down.has(k.left)+t.x,dy=down.has(k.down)-down.has(k.up)+t.y;
-    const len=Math.hypot(dx,dy),act=down.has(k.act)||!!t.a;
+    const len=Math.hypot(dx,dy);
     if(len>.25){
       if(Math.abs(dx)>Math.abs(dy)+.01){c.fx=Math.sign(dx);c.fy=0}else if(Math.abs(dy)>Math.abs(dx)+.01){c.fx=0;c.fy=Math.sign(dy)}
       const s=4.3*dt/Math.max(1,len);dx*=s;dy*=s;
       if(free(c.x+dx,c.y))c.x+=dx;if(free(c.x,c.y+dy))c.y+=dy;c.walk+=dt*11;
     }else c.walk=0;
     if(tapped.delete(k.act)||tapped.delete(i))press(c);
-    c.chopping=false;
-    const g=act&&!c.item&&target(c);
-    if(g&&g.cell.t==='B'&&g.cell.item?.type==='ing'&&!g.cell.item.cut){
-      const b=Math.floor(g.cell.chop*6);g.cell.chop+=dt/CHOP;c.chopping=true;if(Math.floor(g.cell.chop*6)>b)snd.chop();
-      if(g.cell.chop>=1){g.cell.item.cut=true;g.cell.chop=0;snd.ding()}
-    }
+    const q=target(c)?.cell;c.chopping=!c.item&&q?.t==='B'&&q.item?.type==='ing'&&!q.item.cut;
   });
+  for(const c of cells.flat())if(c.t==='B'&&c.item?.type==='ing'&&!c.item.cut){
+    const b=Math.floor(c.chop*6);c.chop+=dt/CHOP;if(Math.floor(c.chop*6)>b)snd.chop();
+    if(c.chop>=1){c.item.cut=true;c.chop=0;snd.ding()}
+  }
   cells.flat().forEach(({pot:p})=>{
     if(!p||p.in.length<3||p.burnt)return;
     const b=p.time;p.time+=dt;
     if(b<COOK&&p.time>=COOK){snd.ding();say('다 끓었어요! 접시에 담으세요.')}
-    if(p.time>=COOK+L.burn){p.burnt=true;snd.burn();say('냄비가 탔어요! 빈손으로 비우세요.')}
+    if(!tut&&p.time>=COOK+L.burn){p.burnt=true;snd.burn();say('냄비가 탔어요! 빈손으로 비우세요.')}
   });
-  for(const o of orders)o.t-=dt;
-  const late=orders.filter(o=>o.t<=0).length;
-  if(late){orders=orders.filter(o=>o.t>0);missed+=late;score=Math.max(0,score-10*late);say('손님이 떠났어요. 10점을 잃었어요.');snd.no();tickets()}
-  nextOrder-=dt;if(nextOrder<=0){if(orders.length<4){order();nextOrder=served+missed+orders.length<2?6:L.every}else nextOrder=1}
   pops=pops.filter(p=>(p.a+=dt)<1.2);
   if(msgT>0&&(msgT-=dt)<=0)$('msg').textContent='';
+  if(tut)return lesson();
+  hints=L.guide&&orders[0]?plan(orders[0].k):[null,null];
+  for(const o of orders)o.t-=dt;
+  const late=orders.filter(o=>o.t<=0).length;
+  if(late){orders=orders.filter(o=>o.t>0);missed+=late;score=Math.max(0,score-L.lose*late);say('손님이 떠났어요.'+(L.lose?` ${L.lose}점을 잃었어요.`:' 괜찮아요, 다음 주문을 해요.'));snd.no();tickets()}
+  nextOrder-=dt;if(nextOrder<=0){if(orders.length<L.max){order();nextOrder=L.every}else nextOrder=1}
   left-=dt;if(left<=0)finish();
 }
+
+/* ---------- 길잡이: 지금 상태에서 요리 k 를 완성하려면 각자 무엇을 할지 ---------- */
+function plan(k){
+  const need=DISH[k].need,soup=DISH[k].soup,[a,b]=chefs,all=[];
+  cells.forEach((row,y)=>row.forEach((cell,x)=>cell.t!=='.'&&all.push({x,y,cell,it:cell.item})));
+  const near=(i,f)=>all.filter(q=>(i?q.x>=6:q.x<=6)&&f(q)).sort((m,n)=>Math.hypot(m.x+.5-chefs[i].x,m.y+.5-chefs[i].y)-Math.hypot(n.x+.5-chefs[i].x,n.y+.5-chefs[i].y))[0];
+  const type=(i,t)=>near(i,q=>q.cell.t===t),empty=(i,t)=>near(i,q=>q.cell.t===t&&!q.it),to=(q,msg)=>q?{x:q.x,y:q.y,msg}:null;
+  const shelf=()=>near(1,q=>q.cell.t==='C'&&!q.it&&q.x>6&&q.x<12&&(q.y===0||q.y===6));
+  const isPlate=i=>i?.type==='plate'&&!i.dish&&(soup?!i.in.length:fits(i.in,need)),isDish=i=>i?.type==='plate'&&i.dish===k,cutOf=(i,n)=>i?.type==='ing'&&i.cut&&i.k===n;
+  const obj=n=>ING[n]+(n==='M'?'을':'를');
+  /* 완성된 요리 나르기 */
+  if(isDish(b.item))return[null,to(type(1,'S'),'빨간 창구에 가서 요리를 내세요')];
+  if(isDish(a.item))return[to(empty(0,'X'),'완성된 요리를 노란 조리대에 놓으세요'),null];
+  let q=near(1,q=>isDish(q.it));if(q)return[null,b.item?to(type(1,'R'),'손에 든 것을 버리세요'):to(q,'완성된 요리를 집으세요')];
+  q=near(0,q=>isDish(q.it));if(q)return[a.item?to(type(0,'R'),'손에 든 것을 버리세요'):to(q,'완성된 요리를 집으세요'),null];
+  /* 모으는 곳: 냄비 또는 접시 */
+  const pots=all.filter(q=>q.cell.pot&&!q.cell.pot.burnt&&fits(q.cell.pot.in,need)).sort((m,n)=>n.cell.pot.in.length-m.cell.pot.in.length),pt=pots[0];
+  if(soup&&!pt){const z=near(1,q=>q.cell.pot?.burnt);return[null,z&&!b.item?to(z,'탄 냄비를 비우세요'):null]}
+  const readyPlate=isPlate(b.item)?b.item:near(1,q=>isPlate(q.it)),base=soup?pt.cell.pot.in:readyPlate?.it?.in||readyPlate?.in||[];
+  const rest=[...need];for(const n of base)rest.splice(rest.indexOf(n),1);
+  /* 오른쪽에 이미 넘어온 재료를 빼면 왼쪽이 만들 재료가 남는다 */
+  const passed=all.filter(q=>q.it?.type==='ing'&&(q.x>6||q.x===6&&q.it.cut)).map(q=>q.it.k);if(b.item?.type==='ing')passed.push(b.item.k);
+  const make=[...rest];for(const n of passed){const i=make.indexOf(n);if(i>=0)make.splice(i,1)}
+  const left=()=>{
+    const h=a.item;
+    if(h?.type==='ing'){
+      if(!make.includes(h.k))return to(type(0,'R'),'지금은 필요 없어요. 쓰레기통에 버리세요');
+      return h.cut?to(empty(0,'X'),'썬 재료를 노란 조리대에 놓으세요'):to(empty(0,'B'),'도마에 올리세요');
+    }
+    if(h)return isPlate(h)&&!readyPlate?to(empty(0,'X'),'접시를 노란 조리대에 놓으세요'):to(type(0,'R'),'지금은 필요 없어요. 쓰레기통에 버리세요');
+    for(const n of make){const z=near(0,q=>q.x<6&&cutOf(q.it,n));if(z)return to(z,'다 썰었어요. 집으세요')}
+    for(const n of make){const z=near(0,q=>q.cell.t==='B'&&q.it?.type==='ing'&&!q.it.cut&&q.it.k===n);if(z)return to(z,'저절로 썰리고 있어요. 잠깐 기다려요')}
+    for(const n of make){const z=near(0,q=>q.it?.type==='ing'&&!q.it.cut&&q.it.k===n);if(z)return to(z,obj(n)+' 집으세요')}
+    if(make.length)return to(type(0,make[0]),obj(make[0])+' 집으세요');
+    if(!readyPlate){const z=near(0,q=>isPlate(q.it));return to(z||type(0,'D'),'접시를 집으세요')}
+    return null;
+  };
+  const right=()=>{
+    const h=b.item,got=near(1,q=>q.it?.type==='ing'&&q.it.cut&&rest.includes(q.it.k)),pz=near(1,q=>isPlate(q.it));
+    if(h?.type==='ing'){
+      if(!rest.includes(h.k))return to(type(1,'R'),'지금은 필요 없어요. 쓰레기통에 버리세요');
+      if(!h.cut)return to(empty(1,'B'),'도마에 올리세요');
+      return soup?to(pt,'썬 재료를 냄비에 넣으세요'):pz?to(pz,'재료를 접시에 담으세요'):to(shelf(),'접시가 올 때까지 내려놓으세요');
+    }
+    if(h&&!isPlate(h))return to(type(1,'R'),'지금은 필요 없어요. 쓰레기통에 버리세요');
+    if(soup&&!rest.length){
+      const done=pt.cell.pot.time>=COOK;
+      if(h)return to(pt,done?'다 끓었어요. 접시에 담으세요':'다 끓을 때까지 기다리세요');
+      return pz?to(pz,'빈 접시를 집으세요'):null;
+    }
+    if(soup)return got?h?to(shelf(),'접시를 잠깐 내려놓으세요'):to(got,'재료를 집으세요'):null;
+    if(h)return got?to(got,'접시를 든 채 재료를 담으세요'):null;
+    return pz?to(pz,'접시를 집으세요'):null;
+  };
+  return[left(),right()];
+}
+/* ---------- 튜토리얼: 1 움직이기, 2 샐러드, 3 스튜 ---------- */
+const give=k=>{orders=[{k,max:1,t:1}];tickets()};
+function lesson(){
+  if(tut===1){
+    hints=chefs.map((c,i)=>{c.moved=c.moved||Math.hypot(c.x-[2.5,9.5][i],c.y-3.5)>.9;return c.moved?null:{msg:moveText(c.who)}});
+    if(chefs.every(c=>c.moved)){tut=2;give('salad');snd.ding()}return;
+  }
+  if(!orders.length){
+    if(tut===3)return show('done');
+    tut=3;give('stew');cells[0][8].pot={in:['M','O'],time:0,burnt:false};
+  }
+  hints=plan(orders[0].k);
+}
+const TUT=['','1단계: 움직여 보세요.','2단계: 샐러드를 만들어요. 화살표를 따라가서 행동을 누르세요.','3단계: 스튜를 끓여요. 버섯과 양파는 냄비에 미리 넣어 뒀어요.'];
 
 /* ---------- 그림 (1 = 타일 한 칸) ---------- */
 let g;
@@ -274,6 +352,10 @@ function draw(t){
     chef(COL[c.who],c,t);
     if(c.item&&c.fy>=0)at(c.fx*.16,.1,.8,()=>item(c.item));
   });
+  if(state==='play')hints.forEach((h,i)=>{if(!h||h.x===undefined)return;
+    const y=h.y+(h.y?-.02:.62)+Math.sin(t*5)*.07,x=h.x+.5;
+    const arrow=(z,f)=>{g.fillStyle=f;g.strokeStyle=f;g.lineWidth=z;g.lineJoin='round';g.beginPath();const u=h.y?1:-1;[[0,.1],[.27,-.2],[.11,-.2],[.11,-.5],[-.11,-.5],[-.11,-.2],[-.27,-.2]].forEach(([a,b])=>g.lineTo(x+a,y+b*u+(h.y?0:.45)));g.closePath();g.stroke();g.fill()};
+    arrow(.22,'#fff');arrow(.06,COL[chefs[i].who])});
   for(const p of pops){g.globalAlpha=1-p.a/1.2;text(p.t,p.x+.1,p.y-p.a,.75,INK);text(p.t,p.x+.07,p.y-.04-p.a,.75,p.c);g.globalAlpha=1}
 }
 function art(t){
@@ -291,24 +373,29 @@ const PIC={};for(const k in ING)PIC[k]=icon(()=>food(k));for(const k in DISH)PIC
 /* ---------- 화면 ---------- */
 function tickets(){$('tickets').innerHTML=orders.map(o=>`<div class="tk"><img src="${PIC[o.k]}" alt=""><p>${DISH[o.k].n}</p><div>${[...DISH[o.k].need].map(k=>`<img src="${PIC[k]}" alt="${ING[k]}">`).join('')}</div><i></i></div>`).join('')}
 function hud(){
-  const s=Math.max(0,Math.ceil(left));$('time').textContent=(s/60|0)+':'+String(s%60).padStart(2,'0');$('score').textContent=score;
+  const s=Math.max(0,Math.ceil(left));$('time').textContent=tut?'연습 중':(s/60|0)+':'+String(s%60).padStart(2,'0');$('score').textContent=score;
   orders.forEach((o,i)=>{const e=$('tickets').children[i];e.style.setProperty('--t',o.t/o.max);e.classList.toggle('late',o.t/o.max<.3)});
+  if(tut&&msgT<=0&&$('msg').textContent!==TUT[tut])$('msg').textContent=TUT[tut];
+  if(guided())hints.forEach((h,i)=>{const e=$('guide').children[i],m=h?h.msg:tut===1?'좋아요!':'잠깐 기다리세요';e.style.setProperty('--c',COL[chefs[i].who]);e.classList.toggle('wait',!h);if(e.textContent!==m)e.textContent=m});
 }
+const guided=()=>!!tut||!!LEVELS[level].guide;
+const moveText=w=>matchMedia('(pointer:coarse)').matches?['빨간','파란'][w]+' 스틱으로 움직여 보세요':['WASD로','방향키로'][w]+' 움직여 보세요';
 function menu(){
   const n=matchMedia('(pointer:coarse)').matches?['빨간','파란'].map(c=>`<b>${c} 스틱</b>으로 이동<br><b>${c} 버튼</b>으로 행동`):['<b>WASD</b>로 이동<br><b>스페이스</b>로 행동','<b>방향키</b>로 이동<br><b>엔터</b>로 행동'],who=swap?[1,0]:[0,1];
   $('keys').innerHTML=who.map((w,i)=>`<div style="--c:${COL[w]}"><span>${i?'오른쪽: 냄비, 서빙':'왼쪽: 재료, 접시'}</span><br>${n[w]}</div>`).join('');
   $('levels').innerHTML=LEVELS.map((l,i)=>`<button id="lv${i}" aria-pressed="${i===level}">${l.n}</button>`).join('');
-  const best=+load('cook-best-'+level)||0;
-  $('lvnote').textContent=LEVELS[level].d+(best?` 최고 기록은 ${best}점이에요.`:'')+' 도마에서는 행동을 꾹 누르면 썰려요.';
+  const best=+load('cook-best2-'+level)||0;
+  $('lvnote').textContent=LEVELS[level].d+(best?` 최고 기록은 ${best}점이에요.`:'')+' 처음이라면 튜토리얼부터 해보세요.';
   $('mute').textContent=muted?'소리 켜기':'소리 끄기';$('mute').setAttribute('aria-pressed',muted);
   [...$('pads').children].forEach((p,i)=>p.style.setProperty('--c',COL[who[i]]));
 }
-function show(s){state=s;for(const id of['start','pause','over'])$(id).hidden=id!==s;document.querySelector('main').inert=s!=='play';if(s==='play')document.activeElement?.blur();else $({start:'play',pause:'resume',over:'again'}[s]).focus({preventScroll:true})}
-function begin(){try{ac??=new AudioContext();ac.resume()}catch{}reset();show('play')}
-function home(){reset();menu();show('start')}
+function show(s){state=s;for(const id of['start','pause','over','done'])$(id).hidden=id!==s;document.querySelector('main').inert=s!=='play';if(s==='play')document.activeElement?.blur();else $({start:'play',pause:'resume',over:'again',done:'easy'}[s]).focus({preventScroll:true})}
+function begin(t){try{ac??=new AudioContext();ac.resume()}catch{}reset();tut=t===1?1:0;hints=[null,null];if(tut){msgT=0;$('msg').textContent=''}
+  $('guide').hidden=!guided();document.querySelector('main').classList.toggle('g',guided());show('play')}
+function home(){tut=0;reset();$('guide').hidden=true;menu();show('start')}
 function pause(){if(state!=='play')return;down.clear();touch.forEach(t=>t.x=t.y=t.a=0);show('pause')}
 function finish(){
-  const n=STARS.filter(s=>score>=s).length,k='cook-best-'+level,best=+load(k)||0;if(score>best)save(k,score);
+  const STARS=LEVELS[level].stars,n=STARS.filter(s=>score>=s).length,k='cook-best2-'+level,best=+load(k)||0;if(score>best)save(k,score);
   $('stars').innerHTML=[0,1,2].map(i=>`<path class="${i<n?'on':''}" transform="translate(${i*52} 0)" d="M26 3l7 15 16 2-12 11 3 16-14-8-14 8 3-16L3 20l16-2z"/>`).join('');
   $('result').textContent=score+'점';
   $('detail').textContent=`요리 ${served}개를 내고 손님 ${missed}명을 놓쳤어요. `+(score>best&&best?'최고 기록을 깼어요! ':'')+(n<3?`별 ${n+1}개까지 ${STARS[n]-score}점 남았어요.`:'별 3개, 완벽한 팀이에요.');
@@ -332,10 +419,10 @@ addEventListener('keydown',e=>{
 });
 addEventListener('keyup',e=>down.delete(e.code));
 addEventListener('blur',pause);document.addEventListener('visibilitychange',()=>document.hidden&&pause());
-$('levels').onclick=e=>{const b=e.target.closest('button');if(b){level=+b.id.slice(2);save('cook-level',level);menu();$('lv'+level).focus()}};
+$('levels').onclick=e=>{const b=e.target.closest('button');if(b){level=+b.id.slice(2);save('cook-lv2',level);menu();$('lv'+level).focus()}};
 $('swap').onclick=()=>{swap=!swap;save('cook-swap',swap?1:0);reset();menu()};
 $('mute').onclick=()=>{muted=!muted;save('cook-mute',muted?1:0);menu();$('mute').blur()};
-$('play').onclick=$('again').onclick=begin;$('stop').onclick=pause;$('resume').onclick=()=>show('play');$('quit').onclick=$('home').onclick=home;
+$('play').onclick=$('again').onclick=()=>begin(0);$('learn').onclick=()=>begin(1);$('easy').onclick=()=>{level=0;save('cook-lv2',0);menu();begin(0)};$('doneHome').onclick=home;$('stop').onclick=pause;$('resume').onclick=()=>show('play');$('quit').onclick=$('home').onclick=home;
 home();
 let last=performance.now();
 requestAnimationFrame(function loop(now){
